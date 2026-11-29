@@ -34,12 +34,21 @@ jobs:
 
       - name: Build Debug APK
         run: |
+          cat << 'EOF' > init-jvm.gradle
+          allprojects {
+            tasks.matching { it.name.contains("Kotlin") }.configureEach {
+              if (it.hasProperty("kotlinOptions")) {
+                it.kotlinOptions.jvmTarget = "1.8"
+              }
+            }
+          }
+          EOF
           cd vynzo420work
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
-            ./gradlew assembleDebug
+            ./gradlew assembleDebug --init-script ../init-jvm.gradle
           else
-            gradle assembleDebug
+            gradle assembleDebug --init-script ../init-jvm.gradle
           fi
 
       - name: Upload Debug APK Artifact
