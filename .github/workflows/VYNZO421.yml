@@ -12,44 +12,42 @@ jobs:
   build-android:
     name: Build Android App
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./vynzo420work
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Verify repository structure
+        run: ls -la
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
-          cache: 'gradle'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-        continue-on-error: true
-
       - name: Build Debug APK
-        run: gradle assembleDebug
+        run: |
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: vynzo-debug-apk
-          path: vynzo420work/app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/*.apk
 
   # 2. Validate Supabase Migrations & Edge Functions
   validate-backend:
     name: Validate Supabase Backend
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./vynzo420work/backend/supabase
 
     steps:
       - name: Checkout repository
@@ -62,14 +60,13 @@ jobs:
 
       - name: Type-check Supabase Edge Functions
         run: |
-          deno check functions/vynzo-ai/index.ts
-          deno check functions/vynzo-turn-credentials/index.ts
+          deno check backend/supabase/functions/vynzo-ai/index.ts
+          deno check backend/supabase/functions/vynzo-turn-credentials/index.ts
 
       - name: Verify SQL Migration Order
-        run: |
-          ls -1 migrations/*.sql
+        run: ls -1 backend/supabase/migrations/*.sql
 
-  # 3. Security & Secret Scanning
+  # 3. Security & Secret Scan
   security-scan:
     name: Security & Secret Scan
     runs-on: ubuntu-latest
@@ -82,7 +79,7 @@ jobs:
       - name: Run TruffleHog Secret Scan
         uses: trufflesecurity/trufflehog@main
         with:
-          path: ./vynzo420work
+          path: .
           base: ${{ github.event.repository.default_branch }}
           head: HEAD
           
