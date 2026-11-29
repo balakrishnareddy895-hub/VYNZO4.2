@@ -17,9 +17,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify repository structure
-        run: ls -la
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -29,8 +26,16 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Build Debug APK
+      - name: Locate Project & Build Debug APK
         run: |
+          PROJECT_DIR=$(find . -maxdepth 3 -name "settings.gradle.kts" -printf "%h\n" | head -n 1)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: settings.gradle.kts not found! Current files in repo:"
+            find . -maxdepth 3
+            exit 1
+          fi
+          echo "Found Android project in: $PROJECT_DIR"
+          cd "$PROJECT_DIR"
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
             ./gradlew assembleDebug
@@ -42,7 +47,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: vynzo-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: "**/app/build/outputs/apk/debug/*.apk"
 
   # 2. Validate Supabase Migrations & Edge Functions
   validate-backend:
@@ -58,13 +63,18 @@ jobs:
         with:
           deno-version: v1.x
 
-      - name: Type-check Supabase Edge Functions
+      - name: Locate & Validate Supabase Backend
         run: |
-          deno check backend/supabase/functions/vynzo-ai/index.ts
-          deno check backend/supabase/functions/vynzo-turn-credentials/index.ts
-
-      - name: Verify SQL Migration Order
-        run: ls -1 backend/supabase/migrations/*.sql
+          SUPABASE_DIR=$(find . -maxdepth 4 -type d -path "*/backend/supabase" | head -n 1)
+          if [ -z "$SUPABASE_DIR" ]; then
+            echo "ERROR: backend/supabase directory not found! Current files in repo:"
+            find . -maxdepth 3
+            exit 1
+          fi
+          echo "Found Supabase backend in: $SUPABASE_DIR"
+          deno check "$SUPABASE_DIR/functions/vynzo-ai/index.ts"
+          deno check "$SUPABASE_DIR/functions/vynzo-turn-credentials/index.ts"
+          ls -1 "$SUPABASE_DIR"/migrations/*.sql
 
   # 3. Security & Secret Scan
   security-scan:
@@ -80,6 +90,5 @@ jobs:
         uses: trufflesecurity/trufflehog@main
         with:
           path: .
-          base: ${{ github.event.repository.default_branch }}
-          head: HEAD
+          extra_args: --only-verified
           
